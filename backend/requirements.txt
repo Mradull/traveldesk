@@ -22,7 +22,8 @@ langchain-openai==1.8.5
 langchain-huggingface==1.2.3
 sentence-transformers==6.3.0
 torch==2.15.0
-numpy==2.5.5
+chromadb==1.5.9
+pypdf==7.1.0
 # --- tests ---
 pytest==9.2.0
 respx==0.23.1

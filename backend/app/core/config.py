@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 30
     ai_max_retries: int = 1                 # retried only on timeout / 5xx / connection errors
     ai_temperature: float = 0.2
-    ai_max_output_tokens: int = 800
+    ai_max_output_tokens: int = 1000        # output token limit of the shared LLM client (llm_client.py)
     prompt_version: str = "vera-system-v2.5"
     openrouter_api_key: SecretStr | None = None
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
@@ -93,7 +93,9 @@ class Settings(BaseSettings):
     embedding_provider: str = "local"
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_dimensions: int = 384
-    policy_document_path: str = "data/expense_policy.txt"   # relative to backend/
+    # The two RAG documents (relative to backend/): the policy, and the platform guide + FAQ
+    policy_document_paths: list[str] = ["data/expense_policy.pdf", "data/traveldesk_guide_faq.pdf"]
+    chroma_path: str = "data/chroma"          # ChromaDB folder (vector index), relative to backend/
     rag_top_k: int = 4
     rag_min_similarity: float = 0.35
 

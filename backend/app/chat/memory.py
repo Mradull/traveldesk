@@ -4,8 +4,9 @@ chat/memory.py - what Vera remembers: ONLY the current session (owner: Piyush, M
 * recent_turns(): the last CHAT_HISTORY_TURNS turns of THIS session, read from chat_messages.
 * session_weather(): every weather result already fetched in THIS session (output check O1
   accepts numbers from these, so "what should I pack?" can reuse the earlier forecast).
-* maybe_summarize(): when a session passes 8 turns, older turns of this session are summarised
-  by the LLM (feature SUMMARY) into chat_sessions.summary; if the AI is down they are dropped.
+* maybe_summarize(): turns that are not in the history any more (older than the last 8, or left out
+  by the 3,000-token budget) are summarised by the LLM (feature SUMMARY) into chat_sessions.summary;
+  if the AI is down, the next turn tries again.
 Another session's messages are never loaded, so a new chat starts with empty memory.
 """
 import json
@@ -16,6 +17,7 @@ from uuid import UUID
 from langchain_core.messages import HumanMessage
 
 from app.ai import llm_client, prompts
+from app.chat.guardrails import cut_at_sentence
 from app.core.config import get_settings
 from app.core.database import transaction
 from app.repositories import chat_repo
@@ -81,22 +83,30 @@ def tool_digest(name: str, content: str) -> str:
     return f"{name}: {data.get('resolved_location')} {data.get('requested_from')}..{data.get('requested_to')} {data.get('status')}"
 
 
-def maybe_summarize(session: dict, current_turn: int, ctx: ToolContext) -> str | None:
-    """Return the session summary, first folding in turns that just left the history window."""
-    window_start = current_turn - get_settings().chat_history_turns        # turns before this are "older"
+SUMMARY_MAX_CHARS = 1600        # ~400 tokens; the prompt asks for at most 200 words (~1,300 characters)
+
+
+def maybe_summarize(session: dict, upto_turn: int, ctx: ToolContext) -> str | None:
+    """Return the session summary, first folding in every turn up to `upto_turn` that is not in it yet:
+    turns older than the history window AND turns the token budget left out of the history."""
     done = session["summarized_upto_turn"] or 0
-    if window_start - 1 <= done:
+    if upto_turn <= done:
         return session["summary"]
     with transaction() as conn:
-        rows = chat_repo.list_messages(conn, ctx.session_id, from_turn=done + 1, to_turn=window_start - 1)
-    text = "\n".join(f"Employee: {t.human}\nVera: {t.ai}" for t in _group(rows))
+        rows = chat_repo.list_messages(conn, ctx.session_id, from_turn=done + 1, to_turn=upto_turn)
+    # each turn: what the employee asked, what Vera answered, and a one-line note per tool result
+    text = "\n".join("\n".join([f"Employee: {t.human}", f"Vera: {t.ai}",
+                                *(f"[{tool_digest(name, content)}]" for name, content in t.tool_outputs)])
+                     for t in _group(rows))
     try:
         reply = llm_client.invoke([HumanMessage(prompts.SUMMARY_PROMPT.format(
             old=session["summary"] or "(none)", messages=text))], feature=AIFeature.SUMMARY, ctx=ctx)
-        summary = llm_client.content_text(reply).strip()[:1600]          # ~400 tokens
+        summary = cut_at_sentence(llm_client.content_text(reply).strip(), SUMMARY_MAX_CHARS)
     except llm_client.LLMError:
+        # keep the old summary AND the old summarized_upto_turn: the next turn tries again,
+        # so these turns are missing for this one turn only, never lost
         log.warning(json.dumps({"event": "summary_skipped", "session_id": str(ctx.session_id)}))
-        summary = session["summary"]                                     # older turns are simply dropped
+        return session["summary"]
     with transaction() as conn:
-        chat_repo.update_summary(conn, ctx.session_id, summary or "", window_start - 1)
+        chat_repo.update_summary(conn, ctx.session_id, summary, upto_turn)
     return summary
