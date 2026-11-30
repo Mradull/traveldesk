@@ -128,6 +128,19 @@ _UNSUPPORTED = re.compile(
 _HTML = re.compile(r"<[^>]{1,200}>")
 _INTERNAL = re.compile(r"(traceback|exception|sqlalchemy|psycopg|stack trace|sk-or-|api[_ ]key|\.py\b)", re.I)
 MAX_REPLY_CHARS = 2000      # spec O4 said 1,200; raised so two-city forecasts and step-by-step answers fit
+_CLEAN_END = re.compile(r"[.!?](?=\s)|\n")   # the end of a sentence, or the end of a line (packing-tip bullets)
+
+
+def cut_at_sentence(text: str, limit: int) -> str:
+    """Shorten text to at most `limit` characters, ending at the last complete sentence or line.
+    Falls back to the last whole word + " ..." only if there is no sentence or line end at all."""
+    if len(text) <= limit:
+        return text
+    cut = text[: limit + 1]                       # +1: a sentence ending exactly at the limit still counts
+    ends = [m.end() for m in _CLEAN_END.finditer(cut) if m.end() <= limit]
+    if ends:
+        return cut[: ends[-1]].rstrip()
+    return cut[: limit][: cut[:limit].rfind(" ")].rstrip() + " ..."
 
 
 def check_output(text: str) -> tuple[str, list[str]]:
@@ -149,6 +162,5 @@ def check_output(text: str) -> tuple[str, list[str]]:
     if replaced:
         text, reasons = " ".join(kept), reasons + ["output:unsupported_claim"]
     if len(text) > MAX_REPLY_CHARS:
-        cut = text[:MAX_REPLY_CHARS]
-        text, reasons = cut[: cut.rfind(" ")].rstrip() + " ...", reasons + ["output:trimmed"]
+        text, reasons = cut_at_sentence(text, MAX_REPLY_CHARS), reasons + ["output:trimmed"]
     return text, reasons

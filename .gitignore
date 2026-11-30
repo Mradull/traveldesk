@@ -24,3 +24,6 @@ backend/evals/reports/*.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# --- generated ChromaDB index (rebuilt by scripts/ingest_policy.py) ---
+backend/data/chroma/

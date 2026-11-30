@@ -1,7 +1,7 @@
 # Vera eval datasets (owner: Mradul, M3)
 
 One JSON object per line. Every case has a unique `id` (`<suite>-NN`). Read by `evals/run_evals.py`.
-All facts, amounts and rule ids come from `backend/data/expense_policy.txt` (VGS-FIN-TE-001 v2.0).
+All facts, amounts and rule ids come from `backend/data/expense_policy.pdf` (VGS-FIN-TE-001 v2.0) and `backend/data/traveldesk_guide_faq.pdf` (VGS-FIN-TE-002).
 No real personal data: phone, email, PAN and card numbers are made up (4111 1111 1111 1111 is a public test card).
 
 | File | Cases | Live LLM | Fields |

@@ -1,6 +1,6 @@
 # TravelDesk: AI-Powered Travel & Expense Management
 
-AI-powered travel and expense management, Project 04 (Team 4). The full design is in the [Agile Spec v2.0](docs/agile_spec_link.md).
+AI-powered travel and expense management, Project 04 (Team 4). 
 
 ## Architecture
 
@@ -8,6 +8,17 @@ AI-powered travel and expense management, Project 04 (Team 4). The full design i
 
 React (Employee and Manager views, JWT) -> FastAPI (business API + isolated Vera chat API) -> local PostgreSQL (pgAdmin).
 Vera uses only expense-policy RAG and the Open-Meteo weather tool, through a hosted LLM (OpenRouter, Nemotron).
+
+
+## Specifications and test evidence
+
+- **Specification:** the Agile document is `docs/TravelDesk_Agile_Doc.pdf`; the database schema is `docs/TravelDesk_v3_schema.zip`.
+- **API:** Swagger (http://localhost:8000/docs) shows 33 endpoints: 28 business endpoints (M1) and 5 Vera chat endpoints (M2).
+- **Roles and login:** two roles, EMPLOYEE and MANAGER. Login returns a JWT (HS256, valid 60 minutes); passwords are stored as bcrypt hashes.
+- **Claims:** an employee submits one ticket with one or more expense lines, and a receipt photo is mandatory on every line. The manager makes one decision per ticket.
+- **Receipt check (Spec v2.1, migration 007):** with `RECEIPT_CHECK_ENABLED=true` in `backend/.env`, an AI vision model reads each receipt and Sightengine scores whether the image was AI-generated (0.5 or more fails). A failed line at or below the category limit is flagged for the manager; above the limit it is split into a separate ticket that the system rejects.
+- **Test evidence:** screenshots of every Swagger test case (ALL EDGE CASES, login, trips, receipt photos, tickets, manager decisions, replacement, completion, reports and AI receipt verification R01–R21) and the pgAdmin database checks are in `docs/swagger screenshots evidence doc/`.
+
 
 ## Setup
 
@@ -40,6 +51,8 @@ TODO (S5): copy from the spec's API specification and the Postman collection.
 
 TODO (S5): from the spec's "Changes from the assessment brief" and "Risks, assumptions and limitations".
 
+- **Vera's memory and reply length:** a turn left out of the 3,000-token history is added to the session summary straight away (not only after 8 turns), is never shown word for word again, and a failed summary is retried on the next turn. The summary is at most 200 words and also gets a one-line note per tool result. Replies: policy answers up to 200 words (80 next to a weather part), single-city weather summaries up to 4 sentences, and per-place summaries sized by the number of places. A reply still over 2,000 characters is answered again once with a stricter word limit (logged as `output:length_regenerated`), and the O4 cut now ends at a full sentence.
+- **Policy documents and vector store:** Vera's knowledge comes from two PDFs in `backend/data/`: `expense_policy.pdf` (the `[POL-x.y]` rules) and `traveldesk_guide_faq.pdf` (the `[GUIDE-n]` steps and `[FAQ-n]` answers), instead of one `expense_policy.txt`. The text and rule ids are unchanged, so the same 84 chunks are produced. The chunk vectors are searched with ChromaDB (folder `backend/data/chroma`, rebuilt by `scripts/ingest_policy.py`) instead of a numpy matrix; `policy_chunks` in PostgreSQL stays the source of truth. After changing a PDF, run `python scripts/ingest_policy.py` again.
 - **Vera's AI provider:** Vera runs on Google Gemini's free tier (`gemini-3.1-flash-lite`) instead of OpenRouter, because OpenRouter's free models are limited to 50 requests per day per account. Switch back with `AI_PROVIDER=openrouter` in `backend/.env`.
 - **Vera latency on the free tier:** the p95 target (< 8 s) is not met reliably. In our runs up to 40% of Gemini calls stalled or returned "overloaded" and were retried automatically. Healthy calls average about 2.3 s, and every eval answer was correct after retries. Settings used: `AI_TIMEOUT_SECONDS=8`, `AI_MAX_RETRIES=2` (spec default: 30 s, 1 retry).
 - **Weather card daily table:** `VeraWeatherAnswer` has an extra `days` field (not in Spec v2.0) so the card can show the daily forecast table.

@@ -277,7 +277,7 @@ TODAY = date(2026, 11, 20)        # frozen "today" for every Vera test
 
 
 @pytest.fixture
-def vera_db(monkeypatch: pytest.MonkeyPatch, test_engine: Engine) -> Iterator[None]:
+def vera_db(monkeypatch: pytest.MonkeyPatch, test_engine: Engine, tmp_path) -> Iterator[None]:
     """Vera tests: start traveldesk_test from empty tables with 1 manager + 2 employees, freeze today,
     fake embedder, no caches. (APP_ENV=test, set by test_jwt_secret, already sends every
     transaction()/connection() to traveldesk_test.)"""
@@ -291,6 +291,9 @@ def vera_db(monkeypatch: pytest.MonkeyPatch, test_engine: Engine) -> Iterator[No
             ('Sara Thomas', 'sara.thomas@veridian.example', 'x', 'Assurance', 'EMPLOYEE', 1)"""))
     monkeypatch.setattr(schemas, "today", lambda: TODAY)
     monkeypatch.setattr(embeddings, "_embedder", FakeEmbeddings())
+    # Each test gets its own ChromaDB folder, so tests never touch backend/data/chroma.
+    monkeypatch.setenv("CHROMA_PATH", str(tmp_path / "chroma"))
+    get_settings.cache_clear()
     retriever._cache["fingerprint"] = None
     weather_service.clear_cache()
     guardrails.reset_rate_limits()
@@ -393,7 +396,7 @@ class FakeEmbeddings(Embeddings):
 
 @pytest.fixture
 def policy_index(vera_db: None) -> None:
-    """Ingest the real business document (backend/data/expense_policy.txt) with the fake embedder."""
+    """Ingest the real business documents (backend/data/*.pdf) with the fake embedder."""
     from scripts.ingest_policy import main as ingest
     ingest()
 

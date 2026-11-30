@@ -44,7 +44,11 @@ POLICY_ANSWER_RULES = ("Answer the employee's question using ONLY the policy tex
                        "Quote numbers, amounts and periods exactly as the policy writes them "
                        "(e.g. INR 7,500, 365 days, 60 minutes). "
                        "Do not mention weather. Do not say you cannot see their records unless they asked about them. "
-                       "Keep it under 180 words.")
+                       "Keep it under {words} words.")
+
+# Word limits that keep the whole reply under the 2,000-character O4 limit (guardrails.MAX_REPLY_CHARS)
+POLICY_WORDS = 200                 # policy-only reply
+POLICY_WORDS_WITH_WEATHER = 80     # the policy part of a reply that also has a weather part
 
 POLICY_RETRY_NOTE = ("Your previous answer cited ids that were not retrieved, or cited none. "
                      "Rewrite it citing only these ids: {ids}.")
@@ -53,9 +57,9 @@ POLICY_RETRY_NOTE = ("Your previous answer cited ids that were not retrieved, or
 WEATHER_CARD_PROMPT = """You write the weather part of Vera's answer for an employee's business trip, as JSON with exactly
 these keys:
 {{"weather_summary": "...", "travel_checklist": ["..."], "limitations": ["Forecasts can change."]}}
-weather_summary: 2 or 3 short, friendly sentences about the WHOLE trip that answer the employee's question:
+weather_summary: {sentences} short, friendly sentences about the WHOLE trip that answer the employee's question:
   the overall conditions, the temperature range (lowest minimum to highest maximum), the chance of rain, and
-  anything notable (the hottest day, a rainy day). Do NOT list every day one by one. Max 600 characters.
+  anything notable (the hottest day, a rainy day). Do NOT list every day one by one. Max {max_chars} characters.
 travel_checklist: 3 to 5 practical packing tips, each with its reason from the data,
   for example "Light cotton clothes - highs up to 32.9 °C".
 Rules:
@@ -76,8 +80,9 @@ as JSON with exactly these keys:
 overview: ONE friendly sentence comparing the places (for example "dry and mild in the north, warmer in the south,
   with drizzle in Bengaluru"). Max 250 characters.
 cities: one entry per place, in the SAME ORDER as the data. place = the place name exactly as in the data.
-  summary = 1 or 2 short sentences about that place only: conditions, its temperature range, rain if any, anything
-  notable (a foggy or rainy day). Max 220 characters each. Do not repeat the place name or dates at the start.
+  summary = {city_sentences} short sentences about that place only: conditions, its temperature range, rain if any,
+  anything notable (a foggy or rainy day). Max {city_chars} characters each. Do not repeat the place name or dates
+  at the start.
 travel_checklist: 4 to 6 packing tips for the WHOLE trip (not per place), each naming the place(s) and the reason
   from the data, for example "Warm layer for Delhi mornings - lows down to 11.4 °C" or
   "Umbrella or raincoat for Bengaluru and Chennai". Do not repeat the same kind of tip.
@@ -101,9 +106,11 @@ MORE_DESTINATIONS_NOTE = ("You have looked up the weather for: {done}. The emplo
 WEATHER_CARD_RETRY_NOTE = ("Your previous JSON used numbers or conditions that are not in the forecast data: {problems}. "
                            "Rewrite it using only the data.")
 
-SUMMARY_PROMPT = ("Summarise these earlier messages of one chat in at most 120 words. Keep destinations, dates and "
-                  "policy topics the employee asked about. Plain text only.\n\nPrevious summary: {old}\n\n"
-                  "Messages:\n{messages}")
+SUMMARY_PROMPT = ("Update the summary of one chat. Merge the previous summary with the new messages into ONE summary "
+                  "of at most 200 words. Keep everything that matters later: destinations and dates, amounts, rule ids "
+                  "and policy topics, what the employee asked and what Vera answered, and anything still open. "
+                  "Drop greetings and small talk. Plain text only.\n\nPrevious summary: {old}\n\n"
+                  "New messages:\n{messages}")
 
 # --------------------------------------------------------------------- fixed replies (no LLM)
 GREETING_REPLIES = {
@@ -125,6 +132,8 @@ POLICY_NO_MATCH = (f"I couldn't find this in the expense policy. Please contact 
 POLICY_UNAVAILABLE = ("Policy information is temporarily unavailable. Please try again in a moment, or contact "
                       f"Finance Operations at {FINANCE_CONTACT}.")
 AI_UNAVAILABLE = "Vera is unavailable right now. Everything else in TravelDesk works."
+# Fixed texts the policy part can end with instead of an AI answer (never shortened or retried)
+POLICY_FIXED_REPLIES = (POLICY_NO_MATCH, POLICY_UNAVAILABLE, AI_UNAVAILABLE)
 WEATHER_NEEDS_INPUTS = "Tell me the destination and the start and end dates, and I'll check the forecast."
 
 

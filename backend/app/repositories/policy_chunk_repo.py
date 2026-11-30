@@ -1,7 +1,8 @@
 """
 repositories/policy_chunk_repo.py - SQL for policy_chunks, the RAG store (owner: Piyush, M2).
 
-Written only by scripts/ingest_policy.py; read by rag/retriever.py.
+Written only by scripts/ingest_policy.py; read by rag/retriever.py (fingerprint) and
+by ingestion to rebuild the ChromaDB index (list_all).
 Weather results and chat messages are never written here.
 """
 from sqlalchemy import text
@@ -30,10 +31,17 @@ def delete_stale(conn: Connection, source_file: str, keep_hashes: list[str]) -> 
     return result.rowcount
 
 
+def delete_other_files(conn: Connection, keep_files: list[str]) -> int:
+    """Remove chunks of documents that are no longer ingested (e.g. the old expense_policy.txt)."""
+    result = conn.execute(text("""
+        DELETE FROM policy_chunks WHERE NOT (source_file = ANY(:keep))"""), {"keep": keep_files})
+    return result.rowcount
+
+
 def list_all(conn: Connection) -> list[RowMapping]:
-    """Every chunk with its vector (about 85 rows), for the in-memory retrieval cache."""
+    """Every chunk with its vector (about 85 rows), to rebuild the ChromaDB index from."""
     return list(conn.execute(text("""
-        SELECT chunk_id, ref_id, section_title, content, embedding
+        SELECT chunk_id, ref_id, section_title, content, embedding, source_file
         FROM policy_chunks ORDER BY chunk_id""")).mappings())
 
 

@@ -58,7 +58,7 @@ ISO_RANGE = re.compile(r"\d{4}-\d{2}-\d{2}\s*(?:to|-|–)\s*\d{4}-\d{2}-\d{2}")
 DAY_LIST = re.compile(r"(?<![\d-])\d{1,2}(?:st|nd|rd|th)?(?:\s*,\s*\d{1,2}(?:st|nd|rd|th)?)+(?![\d-])")   # "1,2,3"
 class _TripCity(BaseModel):
     place: str
-    summary: str = Field(min_length=1, max_length=350)
+    summary: str = Field(min_length=1, max_length=500)       # prompt asks for 220-400 by number of places
 
 
 class _TripWeatherOut(BaseModel):
@@ -182,13 +182,17 @@ def _answer(decision: IntentDecision, text: str, session: dict, turn: int, ctx: 
                      "action_request": prompts.BOUNDARY_ACTION}.get(decision.reason, prompts.BOUNDARY_GENERAL)
         return out
 
-    # 5. context from THIS session only
-    summary = memory.maybe_summarize(session, turn, ctx)
+    # 5. context from THIS session only. Every finished turn is in exactly ONE place: the history
+    #    (newest turns not yet summarised, within the token budget) or the summary (everything older).
     turns = memory.recent_turns(ctx.session_id, turn)
     # the employee's previous question in THIS chat: a short follow-up ("What about ground transport?")
     # carries its topic there, so policy search uses both texts together when needed
     previous_question = turns[-1].human if turns else None
-    bundle = context_builder.build(turns, summary, text, decision.allowed_tools, schemas.today())
+    unsummarised = [t for t in turns if t.turn_number > (session["summarized_upto_turn"] or 0)]
+    history = context_builder.fit_history(unsummarised)            # drops the oldest turns that do not fit
+    # everything before the oldest turn we keep goes into the summary (also turns the budget dropped)
+    summary = memory.maybe_summarize(session, history[0].turn_number - 1 if history else turn - 1, ctx)
+    bundle = context_builder.build(history, summary, text, decision.allowed_tools, schemas.today())
     messages = context_builder.to_messages(bundle)
     allowed = [t.value for t in decision.allowed_tools]
 
@@ -219,12 +223,17 @@ def _answer(decision: IntentDecision, text: str, session: dict, turn: int, ctx: 
     parts: list[str] = []
     policy_runs = [(c, r) for c, r in executed if c["name"] == POLICY]
     weather_runs = [(c, r) for c, r in executed if c["name"] == WEATHER]
+    words = prompts.POLICY_WORDS_WITH_WEATHER if weather_runs else prompts.POLICY_WORDS
     if policy_runs:
-        parts.append(_policy_part(policy_runs, messages, ctx, out, has_other_part=bool(weather_runs)))
+        parts.append(_policy_part(policy_runs, messages, ctx, out, has_other_part=bool(weather_runs), words=words))
     # 7b. weather part(s)
     # one part per weather lookup ("Rome 1-3 Dec, then Catania 4-7 Dec"); the card shows the last one
-    parts.extend(_weather_parts([result for _, result in weather_runs], text, ctx, out))
-    out.reply = _output_checks("\n\n".join(p for p in parts if p), out)
+    parts.extend(_weather_parts([result for _, result in weather_runs], text, ctx, out, short=bool(policy_runs)))
+    reply = "\n\n".join(p for p in parts if p)
+    if len(reply) > guardrails.MAX_REPLY_CHARS and policy_runs and parts[0] not in prompts.POLICY_FIXED_REPLIES:
+        parts[0] = _shorter_policy_part(policy_runs, messages, ctx, out, parts, words)
+        reply = "\n\n".join(p for p in parts if p)
+    out.reply = _output_checks(reply, out)     # O3/O4 on the final reply (cut at a sentence end if still too long)
     return out
 
 
@@ -290,7 +299,8 @@ def _run_and_store(call: dict, rec: TurnRecorder, out: Outcome) -> ToolResult:
     return result
 
 
-def _policy_part(runs, messages, ctx: ToolContext, out: Outcome, has_other_part: bool) -> str:
+def _policy_part(runs, messages, ctx: ToolContext, out: Outcome, has_other_part: bool,
+                 words: int = prompts.POLICY_WORDS) -> str:
     """Answer from the retrieved chunks only, with checked citations (O2)."""
     chunks: dict[int, RetrievedChunk] = {}
     for _, r in runs:
@@ -308,7 +318,7 @@ def _policy_part(runs, messages, ctx: ToolContext, out: Outcome, has_other_part:
     convo = messages + [AIMessage(content="", tool_calls=tool_calls)] + [
         ToolMessage(content=json.dumps([{"ref_id": x["ref_id"], "title": x["section_title"], "text": x["content"]}
                                         for x in (r.data or [])]), tool_call_id=tc["id"])
-        for (_, r), tc in zip(runs, tool_calls)] + [HumanMessage(prompts.POLICY_ANSWER_RULES)]
+        for (_, r), tc in zip(runs, tool_calls)] + [HumanMessage(prompts.POLICY_ANSWER_RULES.format(words=words))]
     try:
         answer = llm_client.content_text(llm_client.invoke(convo, ctx=ctx)).strip()
         check = output_validators.check_citations(answer, found)
@@ -333,6 +343,27 @@ def _policy_part(runs, messages, ctx: ToolContext, out: Outcome, has_other_part:
     return answer
 
 
+def _shorter_policy_part(runs, messages, ctx: ToolContext, out: Outcome, parts: list[str], first_words: int) -> str:
+    """The whole reply is over 2,000 characters: answer the policy part ONCE more, from the same retrieved
+    policy text, with a word limit that leaves room for the other parts. The new answer goes through the
+    same citation and amount checks (O2). If the retry fails or is not shorter, the first answer stays
+    and O4 cuts the reply at a sentence end."""
+    other = len("\n\n".join(p for p in parts[1:] if p)) + 2                     # weather part(s) + separator
+    room = (guardrails.MAX_REPLY_CHARS - other) // 7                             # ~7 characters per word
+    # the first limit was not kept, so ask for clearly less: 3/4 of it, or less if the room is smaller
+    words = max(40, min(first_words, room) * 3 // 4)
+    trial = Outcome(intent=out.intent)                                          # nothing reaches `out` unless kept
+    # has_other_part=True: an AI failure returns a fixed reply instead of failing the whole turn
+    shorter = _policy_part(runs, messages, ctx, trial, has_other_part=True, words=words)
+    if shorter in prompts.POLICY_FIXED_REPLIES or len(shorter) >= len(parts[0]):
+        _mark_citations([c.ref_id for c in out.citations])                     # restore the first answer's marks
+        return parts[0]
+    out.reasons.append("output:length_regenerated")
+    out.reasons.extend(trial.reasons)
+    out.citations = trial.citations
+    return shorter
+
+
 def _mark_citations(ids: list[str]) -> None:
     """Fill citations_used on this turn's successful RAG log rows (written at the end of the turn)."""
     for entry in tools.current_turn.get().rag_logs:
@@ -340,7 +371,8 @@ def _mark_citations(ids: list[str]) -> None:
             entry.citations_used = [i for i in ids if i in entry.retrieved_ref_ids]
 
 
-def _weather_parts(results: list[ToolResult], question: str, ctx: ToolContext, out: Outcome) -> list[str]:
+def _weather_parts(results: list[ToolResult], question: str, ctx: ToolContext, out: Outcome,
+                   short: bool = False) -> list[str]:
     """One text + card per weather lookup, in the order the employee listed the places.
     Forecasts with values: the AI writes their texts in parallel, within WEATHER_CARDS_BUDGET_SECONDS;
     late or failed ones use the grounded template. Other outcomes (errors, out of range, place not
@@ -382,7 +414,7 @@ def _weather_parts(results: list[ToolResult], question: str, ctx: ToolContext, o
     if jobs:
         # all cities at once; shutdown(wait=False) so a stuck call never holds the reply back
         pool = ThreadPoolExecutor(max_workers=min(4, len(jobs)))
-        futures = {i: pool.submit(_weather_card, forecast, question, ctx, out) for i, forecast in jobs.items()}
+        futures = {i: pool.submit(_weather_card, forecast, question, ctx, out, short) for i, forecast in jobs.items()}
         done, _ = wait(futures.values(), timeout=WEATHER_CARDS_BUDGET_SECONDS)
         pool.shutdown(wait=False, cancel_futures=True)
         for i, forecast in jobs.items():
@@ -409,7 +441,10 @@ def _trip_text(forecasts: list[WeatherForecastResult], ctx: ToolContext,
     Returns None when the AI is down or still wrong (the caller then uses the data-based layout)."""
     data = json.dumps([{"place": formatter.city_name(f), **json.loads(formatter.compact_weather_for_llm(f))}
                        for f in forecasts])
-    convo = [SystemMessage(prompts.TRIP_WEATHER_PROMPT.format(data=data)),
+    # each place's summary gets more room when there are fewer places, so the whole answer stays under 2,000
+    city_sentences, city_chars = {2: ("2 or 3", 400), 3: ("1 or 2", 280)}.get(len(forecasts), ("1 or 2", 220))
+    convo = [SystemMessage(prompts.TRIP_WEATHER_PROMPT.format(data=data, city_sentences=city_sentences,
+                                                              city_chars=city_chars)),
              HumanMessage("Write the weather part for this trip.")]
     all_facts = output_validators.weather_facts(forecasts)
     try:
@@ -439,13 +474,16 @@ def _trip_text(forecasts: list[WeatherForecastResult], ctx: ToolContext,
 
 
 def _weather_card(forecast: WeatherForecastResult, question: str, ctx: ToolContext,
-                  out: Outcome) -> VeraWeatherLLMOutput:
-    """LLM writes summary/checklist/limitations from the data; O1 checks it; one retry; then template."""
+                  out: Outcome, short: bool = False) -> VeraWeatherLLMOutput:
+    """LLM writes summary/checklist/limitations from the data; O1 checks it; one retry; then template.
+    short=True when the reply also has a policy part: a shorter summary so both fit in 2,000 characters."""
     facts = output_validators.weather_facts([forecast])
     place = forecast.resolved_location or forecast.destination
     # one city at a time: never the employee's whole multi-city message, so the text cannot talk about
     # (or wrongly "rule out") the other places
-    convo = [SystemMessage(prompts.WEATHER_CARD_PROMPT.format(data=formatter.compact_weather_for_llm(forecast))),
+    sentences, max_chars = ("2 or 3", 600) if short else ("up to 4", 800)
+    convo = [SystemMessage(prompts.WEATHER_CARD_PROMPT.format(data=formatter.compact_weather_for_llm(forecast),
+                                                              sentences=sentences, max_chars=max_chars)),
              HumanMessage(prompts.WEATHER_CARD_REQUEST.format(
                  place=place, dates=formatter._date_list(forecast.covered_dates or forecast.uncovered_dates)))]
     try:

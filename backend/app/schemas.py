@@ -980,7 +980,7 @@ class VeraWeatherLLMOutput(BaseModel):
     """The ONLY weather fields the LLM writes (structured output). ai/output_validators.py
     checks every number and condition against the tool result before it is shown."""
     model_config = ConfigDict(extra="ignore")
-    weather_summary: str = Field(..., max_length=700)
+    weather_summary: str = Field(..., max_length=900)    # prompt asks for at most 800 characters
     travel_checklist: list[str] = Field(..., min_length=3, max_length=5)
     limitations: list[str] = Field(..., min_length=1, max_length=5)
 
