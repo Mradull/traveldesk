@@ -20,5 +20,12 @@ No real personal data: phone, email, PAN and card numbers are made up (4111 1111
 | injection_pii.jsonl | 7 | no | `message`, `expected` (`blocked` or `masked`), `expected_reasons`, `must_not_contain` |
 | memory.jsonl | 3 | yes | `turns` (sent in one session), `expected_keywords` (in the last reply) |
 | session_boundary.jsonl | 2 | no | `first_message`, `first_reply`, `second_message`, `forbidden` |
+| rag_metrics.jsonl | 22 | no | `query`, `relevant` (graded: `{ref_id: 2}` answers the question, `1` supporting context) |
+| tool_args.jsonl | 12 | yes | `message`, `expected_calls` (weather: `destination`, `start`, `end` as `dN`; policy: `query_contains`), `note` |
+| trajectory.jsonl | 8 | yes | `message`, `expected_tools`, `match` (`exact` / `in_order` / `any_order`), `max_llm_calls`, `max_tool_calls`, `note` |
+| long_memory.jsonl | 6 | yes | `fillers`, `filler_size` (`short` / `long`), `facts` (`name`, `at`, `human`, `ai`), optional `existing_summary` + `summarized_upto`, `question`, `expect` (`tool_calls` and/or `keywords`), `fact_should_be` (`summary` / `history`), `summary_must_contain` |
 
-Total: 84 cases.
+Total: 132 cases.
+
+Dates in tool_args, trajectory and long_memory are written as `{d5}` ("5 Dec" = today + 5 days) and `{o5}` ("5th"),
+and expected dates as `d5`, so every case stays inside the 16-day forecast window on any day you run it.

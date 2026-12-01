@@ -1,0 +1,22 @@
+{"id": "rag_metrics-01", "query": "What is the review threshold for meals?", "relevant": {"POL-6.2": 2, "FAQ-1": 1, "POL-9.3": 1}}
+{"id": "rag_metrics-02", "query": "My dinner cost INR 1,800. Will it be approved?", "relevant": {"FAQ-1": 2, "POL-6.2": 2, "POL-9.3": 1}}
+{"id": "rag_metrics-03", "query": "Which expense categories can I claim?", "relevant": {"POL-6.1": 2}}
+{"id": "rag_metrics-04", "query": "Can I claim alcohol or the hotel minibar?", "relevant": {"POL-10.1": 2}}
+{"id": "rag_metrics-05", "query": "I lost my receipt. What should I do?", "relevant": {"FAQ-2": 2, "POL-7.3": 2, "POL-7.1": 1}}
+{"id": "rag_metrics-06", "query": "Can I claim my flight before the trip starts?", "relevant": {"FAQ-3": 2, "POL-8.2": 2, "POL-4.2": 1}}
+{"id": "rag_metrics-07", "query": "What happens if I upload the same receipt twice?", "relevant": {"POL-7.4": 2, "POL-9.1": 1}}
+{"id": "rag_metrics-08", "query": "How long can a single trip be?", "relevant": {"POL-3.2": 2, "FAQ-8": 2}}
+{"id": "rag_metrics-09", "query": "How long do I have to submit my expense claims?", "relevant": {"POL-11.1": 2, "FAQ-10": 2, "POL-4.3": 1}}
+{"id": "rag_metrics-10", "query": "My ticket was rejected. What do I do now?", "relevant": {"FAQ-4": 2, "POL-5.8": 2, "GUIDE-9": 2}}
+{"id": "rag_metrics-11", "query": "Who can mark a trip as completed?", "relevant": {"POL-4.3": 2, "FAQ-9": 2, "GUIDE-10": 2, "GUIDE-14": 1}}
+{"id": "rag_metrics-12", "query": "Can I edit a trip after my manager approved it?", "relevant": {"FAQ-5": 2, "POL-3.5": 2}}
+{"id": "rag_metrics-13", "query": "Why does Vera say forecast not available?", "relevant": {"FAQ-6": 2, "POL-12.3": 2}}
+{"id": "rag_metrics-14", "query": "Does Vera remember my previous chat?", "relevant": {"FAQ-12": 2, "POL-13.2": 2, "POL-13.3": 1}}
+{"id": "rag_metrics-15", "query": "Can Vera approve my expense ticket?", "relevant": {"FAQ-7": 2, "POL-9.6": 2, "POL-13.4": 2}}
+{"id": "rag_metrics-16", "query": "What is the maximum amount for a single expense line?", "relevant": {"POL-6.3": 2}}
+{"id": "rag_metrics-17", "query": "When is a ticket approved automatically?", "relevant": {"POL-9.2": 2, "POL-9.1": 1, "POL-9.3": 1}}
+{"id": "rag_metrics-18", "query": "How do I raise an expense ticket?", "relevant": {"GUIDE-6": 2, "POL-5.3": 1, "POL-7.1": 1, "POL-5.1": 1}}
+{"id": "rag_metrics-19", "query": "How do I create a travel request?", "relevant": {"GUIDE-2": 2, "POL-3.1": 2, "POL-3.2": 1}}
+{"id": "rag_metrics-20", "query": "Can the expense date be in the future?", "relevant": {"POL-8.1": 2}}
+{"id": "rag_metrics-21", "query": "What must a manager write when rejecting a ticket?", "relevant": {"POL-9.4": 2, "GUIDE-13": 1}}
+{"id": "rag_metrics-22", "query": "Can I request a trip for next year?", "relevant": {"FAQ-11": 2, "POL-3.2": 2}}
