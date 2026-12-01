@@ -70,7 +70,7 @@ class Settings(BaseSettings):
     # AI provider (openrouter | gemini | azure). Keys are SecretStr so they never show in logs or repr.
     ai_provider: str = "openrouter"
     ai_timeout_seconds: float = 30
-    ai_max_retries: int = 1                 # retried only on timeout / 5xx / connection errors
+    ai_max_retries: int = 2                # retried only on timeout / 5xx / connection errors
     ai_temperature: float = 0.2
     ai_max_output_tokens: int = 1000        # output token limit of the shared LLM client (llm_client.py)
     prompt_version: str = "vera-system-v2.5"
